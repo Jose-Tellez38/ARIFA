@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rifa de Boletos</title>
+    <style>
+        body { font-family: 'Arial', sans-serif; text-align: center; background-color: #f4f4f4; margin: 0; padding: 0; }
+        h1 { color: #333; margin-top: 20px; }
+        .container { max-width: 800px; margin: 50px auto; padding: 20px; background: #fff; border-radius: 8px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.1); border: 2px solid #007BFF; }
+        .ticket { margin: 10px; padding: 20px; border: 1px solid #ccc; display: inline-block; cursor: pointer; transition: background-color 0.3s, transform 0.3s; background-color: #e0f7fa; color: #004d40; }
+        .ticket:hover { background-color: #b2ebf2; transform: scale(1.05); }
+        .selected { background-color: #007BFF; color: #fff; }
+        .pending-payment { background-color: #ffc107; color: #333; cursor: not-allowed; }
+        .paid { background-color: #28a745; color: #fff; cursor: not-allowed; }
+        .payment-options { margin-top: 20px; }
+        #account-details { margin-top: 20px; padding: 15px; border: 1px dashed #007BFF; background-color: #f0f8ff; text-align: left; display: none; }
+        .message { margin-top: 20px; padding: 15px; border-radius: 5px; display: none; }
+        .message.pending { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .message.success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        #pay-button { margin-top: 20px; padding: 10px 20px; background-color: #007BFF; color: #fff; border: none; border-radius: 5px; cursor: pointer; transition: background-color 0.3s; }
+        #pay-button:disabled { background-color: #ccc; cursor: not-allowed; }
+        #pay-button:hover { background-color: #0056b3; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Boleto para Raptor</h1>
+        <div id="status-message" class="message"></div>
+        <div id="tickets-container"></div>
+        
+        <div class="payment-options">
+            <label for="payment-method">Selecciona tu método de pago:</label>
+            <select id="payment-method" disabled>
+                <option value="">-- Elige una opción --</option>
+                <option value="deposito">Depósito en cuenta</option>
+                <option value="transferencia">Transferencia bancaria</option>
+            </select>
+        </div>
+
+        <div id="account-details">
+            <h3 id="details-title"></h3>
+            <p><strong>Número de cuenta:</strong> <span id="account-number"></span></p>
+            <p><strong>Clabe interbancaria:</strong> <span id="clabe"></span></p>
+            <p><strong>Titular de la cuenta:</strong> <span id="account-holder"></span></p>
+            <p><strong>Banco:</strong> <span id="bank-name"></span></p>
+        </div>
+
+        <button id="pay-button" disabled>Ya pagué</button>
+    </div>
+
+    <script>
+        const totalTickets = 500;
+        const ticketsContainer = document.getElementById('tickets-container');
+        const paymentMethodSelect = document.getElementById('payment-method');
+        const accountDetailsDiv = document.getElementById('account-details');
+        const payButton = document.getElementById('pay-button');
+        const statusMessageDiv = document.getElementById('status-message');
+
+        const paymentAccounts = {
+            deposito: {
+                title: 'Detalles para Depósito en Cuenta',
+                account: '2242170421325689',
+                clabe: 'N/A',
+                holder: 'Raptor S.A. de C.V.',
+                bank: 'Spin By OXXO'
+            },
+            transferencia: {
+                title: 'Detalles para Transferencia Bancaria',
+                account: '0987654321',
+                clabe: '728969000144801096',
+                holder: 'Raptor S.A. de C.V.',
+                bank: 'Spin By OXXO'
+            }
+        };
+
+        let ticketsState = JSON.parse(localStorage.getItem('ticketsState')) || {};
+        let selectedTicket = null;
+        let myTicket = localStorage.getItem('myTicket') ? parseInt(localStorage.getItem('myTicket')) : null;
+
+        function saveState() {
+            localStorage.setItem('ticketsState', JSON.stringify(ticketsState));
+        }
+
+        function saveMyTicket(ticketNumber) {
+            localStorage.setItem('myTicket', ticketNumber);
+            myTicket = ticketNumber;
+        }
+
+        function renderTickets() {
+            ticketsContainer.innerHTML = '';
+            for (let i = 1; i <= totalTickets; i++) {
+                const ticket = document.createElement('div');
+                ticket.className = 'ticket';
+                ticket.textContent = `Boleto ${i}`;
+                const state = ticketsState[i];
+
+                if (state === 'pagado') {
+                    ticket.classList.add('paid');
+                } else if (state === 'pendiente') {
+                    ticket.classList.add('pending-payment');
+                } else {
+                    ticket.addEventListener('click', () => selectTicket(i, ticket));
+                }
+                ticketsContainer.appendChild(ticket);
+            }
+            checkMyTicketStatus();
+        }
+
+        function checkMyTicketStatus() {
+            if (myTicket) {
+                const myTicketState = ticketsState[myTicket];
+                if (myTicketState === 'pagado') {
+                    statusMessageDiv.className = 'message success';
+                    statusMessageDiv.innerHTML = `¡Felicidades! 🎉 El pago para tu boleto <strong>${myTicket}</strong> ha sido confirmado. Tu compra ha quedado lista.`;
+                    statusMessageDiv.style.display = 'block';
+                } else if (myTicketState === 'pendiente') {
+                    statusMessageDiv.className = 'message pending';
+                    statusMessageDiv.innerHTML = `Tu boleto <strong>${myTicket}</strong> está reservado. Estamos a la espera de la confirmación del pago.`;
+                    statusMessageDiv.style.display = 'block';
+                }
+            } else {
+                statusMessageDiv.style.display = 'none';
+            }
+        }
+
+        function selectTicket(number, ticketElement) {
+            if (ticketsState[number]) {
+                alert('Este boleto ya está reservado o pagado.');
+                return;
+            }
+
+            if (selectedTicket === number) {
+                ticketElement.classList.remove('selected');
+                selectedTicket = null;
+                paymentMethodSelect.disabled = true;
+                payButton.disabled = true;
+                accountDetailsDiv.style.display = 'none';
+                paymentMethodSelect.value = '';
+                return;
+            }
+
+            if (selectedTicket) {
+                document.querySelector(`.ticket:nth-child(${selectedTicket})`).classList.remove('selected');
+            }
+            selectedTicket = number;
+            ticketElement.classList.add('selected');
+            paymentMethodSelect.disabled = false;
+        }
+
+        paymentMethodSelect.addEventListener('change', (event) => {
+            const method = event.target.value;
+            if (method) {
+                const details = paymentAccounts[method];
+                document.getElementById('details-title').textContent = details.title;
+                document.getElementById('account-number').textContent = details.account;
+                document.getElementById('clabe').textContent = details.clabe;
+                document.getElementById('account-holder').textContent = details.holder;
+                document.getElementById('bank-name').textContent = details.bank;
+                accountDetailsDiv.style.display = 'block';
+                payButton.disabled = false;
+            } else {
+                accountDetailsDiv.style.display = 'none';
+                payButton.disabled = true;
+            }
+        });
+
+        payButton.addEventListener('click', () => {
+            if (selectedTicket) {
+                // Notificación del administrador no implementada por ser cliente-side.
+                // El boleto se marca como pendiente.
+                ticketsState[selectedTicket] = 'pendiente';
+                saveState();
+                saveMyTicket(selectedTicket);
+                
+                renderTickets();
+                
+                payButton.disabled = true;
+                paymentMethodSelect.disabled = true;
+                accountDetailsDiv.style.display = 'none';
+
+                selectedTicket = null;
+                paymentMethodSelect.value = '';
+            }
+        });
+        
+        window.onload = () => {
+            renderTickets();
+        };
+    </script>
+</body>
+</html>
